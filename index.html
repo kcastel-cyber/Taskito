@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>רשימות בסגנון WhatsApp</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Assistant', sans-serif;
+            touch-action: manipulation;
+            -webkit-user-select: none; /* Safari */
+            -ms-user-select: none; /* IE 10+ */
+            user-select: none; /* Standard syntax */
+        }
+        .chat-bg {
+            background-color: #e5ddd5;
+            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png');
+        }
+        .chat-bubble { max-width: 85%; word-wrap: break-word; }
+        .chat-bubble-user { background-color: #ffffff; box-shadow: 0 1px 1px rgba(0,0,0,0.08); }
+        .chat-bubble-bot { background-color: #ffffff; }
+        .completed-text .item-main-text { text-decoration: line-through; color: #999; }
+        .completed-text .item-sub-text { text-decoration: line-through; color: #aaa; }
+        .completed-bubble { background-color: #f7f7f7; opacity: 0.8; }
+        
+        #chat-area::-webkit-scrollbar { width: 6px; }
+        #chat-area::-webkit-scrollbar-track { background: transparent; }
+        #chat-area::-webkit-scrollbar-thumb { background-color: rgba(0,0,0,0.2); border-radius: 10px; }
+        
+        .modal-enter-active { animation: fadeIn 0.2s ease-out; }
+        .modal-leave-active { animation: fadeOut 0.2s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        @keyframes fadeOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.95); } }
+        
+        #suggestions-box { max-height: 150px; overflow-y: auto; }
+        #loading-indicator { font-size: 0.75rem; color: #666; }
+
+        .custom-checkbox {
+            appearance: none;
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            min-width: 24px;
+            border: 2px solid #ccc;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            outline: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .custom-checkbox:checked {
+            background-color: #25D366;
+            border-color: #25D366;
+        }
+        .custom-checkbox:checked::before {
+            content: '✔';
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .completed-bubble .custom-checkbox {
+             border-color: #bbb;
+        }
+        .completed-bubble .custom-checkbox:checked {
+            background-color: #bbb;
+            border-color: #bbb;
+        }
+    </style>
+</head>
+<body class="bg-gray-200 flex items-center justify-center min-h-screen">
+
+    <div class="w-full max-w-lg h-[90vh] md:h-[80vh] flex flex-col bg-white shadow-2xl rounded-2xl overflow-hidden">
+        <!-- Header -->
+        <header class="bg-green-700 text-white p-3 flex items-center shadow-md z-10">
+            <button id="back-btn" class="hidden text-white mr-4"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" transform="scale(-1, 1)"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg></button>
+            <div id="header-icon-container" class="w-10 h-10 rounded-full ml-3 flex-shrink-0 flex items-center justify-center bg-green-600 text-2xl"></div>
+            <div>
+                <h1 id="header-title" class="text-lg font-bold">ListBot</h1>
+                <p id="header-subtitle" class="text-xs">בחר קטגוריה כדי להתחיל</p>
+            </div>
+        </header>
+
+        <!-- Chat Area -->
+        <main id="chat-area" class="flex-1 overflow-y-auto p-4 chat-bg flex flex-col">
+        </main>
+
+        <!-- Suggestions & Input Area -->
+        <div class="relative">
+             <div id="suggestions-box" class="absolute bottom-full left-0 right-0 bg-white border-t border-gray-200 shadow-md p-2 hidden"></div>
+        </div>
+        <footer id="input-area" class="bg-gray-100 p-2 border-t border-gray-200 hidden flex-col">
+            <form id="add-item-form" class="flex items-center w-full">
+                <input type="text" id="item-input" placeholder="הדבק קישור, הוסף פריטים, או ערוך..." class="flex-1 p-2 rounded-full border border-gray-300 focus:outline-none focus:ring-2 focus:ring-green-500" autocomplete="off">
+                <button type="submit" id="submit-button" class="bg-green-600 text-white rounded-full w-10 h-10 flex items-center justify-center ml-2 flex-shrink-0 hover:bg-green-700 transition"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg></button>
+            </form>
+            <div id="loading-indicator" class="text-center w-full h-4 mt-1"></div>
+        </footer>
+    </div>
+
+    <!-- Modals -->
+    <div id="delete-confirmation-modal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 hidden"></div>
+    <div id="day-picker-modal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 hidden"></div>
+    <div id="recipe-modal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 hidden"></div>
+    <div id="workout-options-modal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 hidden"></div>
+    <div id="workout-plan-modal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 hidden"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // DOM Elements
+    const chatArea = document.getElementById('chat-area');
+    const headerTitle = document.getElementById('header-title');
+    const headerSubtitle = document.getElementById('header-subtitle');
+    const headerIconContainer = document.getElementById('header-icon-container');
+    const backBtn = document.getElementById('back-btn');
+    const inputArea = document.getElementById('input-area');
+    const addItemForm = document.getElementById('add-item-form');
+    const itemInput = document.getElementById('item-input');
+    const submitButton = document.getElementById('submit-button');
+    const suggestionsBox = document.getElementById('suggestions-box');
+    const loadingIndicator = document.getElementById('loading-indicator');
+    const deleteConfirmationModalContainer = document.getElementById('delete-confirmation-modal');
+    const dayPickerModalContainer = document.getElementById('day-picker-modal');
+    const recipeModalContainer = document.getElementById('recipe-modal');
+    const workoutOptionsModalContainer = document.getElementById('workout-options-modal');
+    const workoutPlanModalContainer = document.getElementById('workout-plan-modal');
+
+    // State
+    let currentView = 'main';
+    let currentListId = null;
+    let selectedItemId = null;
+    let longPressTimer;
+    const LONG_PRESS_DURATION = 500;
+    let customSuggestions = {};
+
+    // --- DATA ---
+    let data = {
+        lists: [
+             { id: 1, name: 'קניות בסופר', emoji: '🛒', subcategories: [
+                { id: 11, name: 'מוצרי חלב וביצים', emoji: '🥛', items: [] }, { id: 12, name: 'ירקות ופירות', emoji: '🥦', items: [] },
+                { id: 13, name: 'בשר, עוף ודגים', emoji: '🍗', items: [] }, { id: 14, name: 'מוצרים יבשים ומזווה', emoji: '🥫', items: [] },
+                { id: 15, name: 'ניקיון ובית', emoji: '🧽', items: [] },
+            ]},
+            { id: 2, name: 'מטלות בית', emoji: '🧹', subcategories: [
+                { id: 21, name: 'יומי', emoji: '☀️', items: [] }, { id: 22, name: 'שבועי', emoji: '🗓️', items: [] },
+                { id: 23, name: 'חודשי', emoji: '🈷️', items: [] }, { id: 24, name: 'עונתי / שנתי', emoji: '🎉', items: [] }
+            ]},
+            { id: 3, name: 'ציוד לחופשה', emoji: '⛱️', subcategories: [
+                { id: 31, name: 'ביגוד והנעלה', emoji: '👕', items: [] }, { id: 32, name: 'כלי רחצה וטיפוח', emoji: '🧼', items: [] },
+                { id: 33, name: 'מסמכים וכסף', emoji: '💳', items: [] }, { id: 34, name: 'אלקטרוניקה וגאדג\'טים', emoji: '🔌', items: [] },
+                { id: 35, name: 'שונות ושימושי', emoji: '🩹', items: [] }
+            ]},
+            { id: 4, name: 'רשימה למסיבה', emoji: '🥳', subcategories: [
+                { id: 41, name: 'אוכל ושתיה', emoji: '🍕', items: [] }, { id: 42, name: 'קישוטים ואווירה', emoji: '🎈', items: [] },
+                { id: 43, name: 'כלים והגשה', emoji: '🍽️', items: [] }
+            ]},
+            { id: 5, name: 'תרגילי ספורט', emoji: '💪', subcategories: [
+                { id: 51, name: 'אימון כוח', emoji: '🏋️', items: [] }, { id: 52, name: 'אירובי', emoji: '🏃‍♀️', items: [] },
+                { id: 53, name: 'גמישות ומתיחות', emoji: '🧘', items: [] }
+            ]},
+            { id: 6, name: 'תזונה ורכיבים', emoji: '🥗', subcategories: [
+                { id: 61, name: 'חלבונים', emoji: '🍗', items: [] }, { id: 62, name: 'פחמימות', emoji: '🍞', items: [] },
+                { id: 63, 'name': 'ירקות ופירות', emoji: '🥗', items: [] }, { id: 64, name: 'שומנים בריאים', emoji: '🥑', items: [] },
+                { id: 65, name: 'רטבים ותוספות', emoji: '🥫', items: [] }
+            ]},
+            { id: 7, name: 'מתכנן ארוחות שבועי', emoji: '🗓️', subcategories: [
+                { id: 71, name: 'יום ראשון', emoji: '🔴', items: [] }, { id: 72, name: 'יום שני', emoji: '🟠', items: [] },
+                { id: 73, name: 'יום שלישי', emoji: '🟡', items: [] }, { id: 74, name: 'יום רביעי', emoji: '🟢', items: [] },
+                { id: 75, name: 'יום חמישי', emoji: '🔵', items: [] }, { id: 76, name: 'יום שישי', emoji: '🟣', items: [] },
+                { id: 77, name: 'יום שבת', emoji: '⚪', items: [] }
+            ]},
+            { id: 8, name: 'הכנת קופסת אוכל', emoji: '🍱', subcategories: [
+                { id: 81, name: 'כריך / מנה עיקרית', emoji: '🥪', items: [] }, { id: 82, name: 'ירקות', emoji: '🥕', items: [] },
+                { id: 83, name: 'פירות', emoji: '🍎', items: [] }, { id: 84, name: 'חטיף / תוספת', emoji: '🥨', items: [] }
+            ]}
+        ]
+    };
+
+    const suggestions = {
+        1: ['חלב', 'גבינה לבנה', 'קוטג\'', 'ביצים', 'יוגורט', 'לחם', 'עגבניות', 'מלפפונים', 'בצל', 'גזר', 'תפוחי אדמה', 'לימון', 'תפוח', 'בננה', 'חזה עוף', 'בשר טחון', 'סלמון', 'פסטה', 'אורז', 'קינואה', 'עדשים', 'טונה', 'שמן זית', 'קפה', 'תה', 'סוכר', 'מלח', 'פלפל', 'זעתר', 'רסק עגבניות', 'נייר טואלט', 'מגבות נייר', 'סבון כלים', 'אקונומיקה', 'שקיות אשפה'],
+        2: [ 'לסדר את המיטה', 'לשטוף כלים', 'לנקות שיש במטבח', 'לטאטא רצפה', 'להחליף מצעים', 'לשאוב אבק', 'לשטוף רצפות', 'לנקות שירותים ומקלחת', 'ניקוי תנור', 'ניקוי מקרר', 'לרוקן פחים', 'לנקות חלונות', 'לנקות מיקרוגל', 'לנקות פילטרים של מזגן', 'לנקות שטיחים לעומק', 'לסדר ארונות בגדים', 'לנקות מאחורי רהיטים כבדים'],
+        3: ['דרכון', 'כרטיסי טיסה', 'כסף מזומן', 'כרטיס אשראי', 'רישיון נהיגה', 'מטען לטלפון', 'מטען נייד (Power Bank)', 'אוזניות', 'תחתונים', 'גרביים', 'חולצות קצרות', 'מכנסיים ארוכים', 'מכנסיים קצרים', 'מעיל / ג\'קט', 'בגד ים', 'כפכפים', 'נעלי הליכה', 'מברשת שיניים', 'משחת שיניים', 'שמפו', 'סבון', 'דאודורנט', 'קרם הגנה', 'משקפי שמש', 'כובע', 'נס קפה', 'תיק גב קטן', 'ספר לקריאה', 'שק כביסה', 'מטריה', 'ערכת עזרה ראשונה', 'כרית טיסה'],
+        4: ['חטיפים מלוחים', 'חטיפים מתוקים', 'שתיה קלה', 'בירות', 'יין', 'קרח', 'פיצה', 'פוקאצ\'ות', 'ירקות חתוכים', 'בלונים', 'נרות', 'פלייליסט מוזיקה', 'רמקול נייד', 'צלחות', 'כוסות', 'סכו"ם', 'מפיות', 'שקיות אשפה', 'פותחן בקבוקים'],
+        5: ['שכיבות סמיכה', 'סקוואטים', 'לאנצ\'ים', 'פלאנק', 'כפיפות בטן', 'הרמת משקולות', 'ריצה', 'הליכה מהירה', 'אופניים', 'קפיצה בחבל', 'מתיחות צוואר', 'מתיחות כתפיים', 'מתיחות גב', 'מתיחות רגליים'],
+        6: ['חזה עוף (165 קל\')', 'שניצל מטוגן (350 קל\')', 'ביצת עין (90 קל\')', 'ביצה קשה (78 קל\')', 'טונה במים (100 קל\')', 'סלמון אפוי (200 קל\')', 'יוגורט יווני (150 קל\')', 'קוטג\' (220 קל\')', 'פרוסת לחם מלא (80 קל\')', 'לחמנייה (150 קל\')', 'כוס אורז (200 קל\')', 'תפוח אדמה אפוי (160 קל\')', 'תירס (90 קל\')', 'סלט ירקות גדול (50 קל\')', 'תפוח (95 קל\')', 'בננה (105 קל\')', 'רבע אבוקדו (80 קל\')', 'חופן שקדים (160 קל\')', 'כף שמן זית (120 קל\')', 'קטשופ', 'מיונז', 'חרדל'],
+        7: ['פסטה בולונז', 'שניצל ופירה', 'חזה עוף עם אורז וירקות', 'סלמון בתנור עם בטטות', 'סלט עוף', 'שקשוקה', 'פיצה ביתית'],
+        8: ['כריך עם גבינה', 'כריך עם חביתה', 'מלפפון חתוך', 'גזר גמדי', 'עגבניות שרי', 'תפוח', 'בננה', 'יוגורט', 'חטיף אנרגיה', 'במבה']
+    };
+
+    const subcategoryMap = {
+        1: {
+            11: ['חלב', 'גבינה', 'יוגורט', 'קוטג', 'שמנת', 'ביצים'], 12: ['עגבניה', 'מלפפון', 'ירק', 'חסה', 'גמבה', 'בצל', 'תפוח', 'בננה', 'פרי', 'לימון', 'גזר'],
+            13: ['עוף', 'בשר', 'שניצל', 'קציצה', 'טחון', 'דג', 'סלמון'], 14: ['פסטה', 'אורז', 'טונה', 'שימורים', 'לחם', 'קטניות', 'קפה', 'תה', 'סוכר', 'מלח', 'פלפל', 'שמן', 'קינואה', 'עדשים', 'רסק', 'זעתר'],
+            15: ['סבון', 'נייר', 'שמפו', 'ניקיון', 'אקונומיקה', 'טואלט']
+        },
+        2: {
+            21: ['מיטה', 'כלים', 'שיש', 'לטאטא'], 22: ['מצעים', 'לשאוב', 'לשטוף', 'שירותים', 'פחים'],
+            23: ['חלונות', 'מיקרוגל', 'פילטרים', 'מזגן', 'תנור', 'מקרר'], 24: ['שטיחים', 'ארונות', 'מאחורי']
+        },
+        3: {
+            31: ['חולצה', 'מכנסיים', 'שמלה', 'גרביים', 'בגד ים', 'כפכפים', 'תחתונים', 'בגדים', 'מעיל', 'ג\'קט', 'נעליים', 'כובע'],
+            32: ['שמפו', 'סבון', 'מברשת', 'משחה', 'דאודורנט', 'קרם'],
+            33: ['דרכון', 'כרטיס', 'כסף', 'אשראי', 'רישיון'],
+            34: ['מטען', 'אוזניות', 'טלפון', 'מצלמה', 'סוללות', 'נייד'],
+            35: ['מטריה', 'עזרה ראשונה', 'כרית', 'ספר', 'שק כביסה', 'משקפי שמש']
+        },
+        4: {
+            41: ['אוכל', 'שתיה', 'חטיפים', 'פיצה', 'יין', 'בירה', 'קרח'], 42: ['קישוטים', 'בלונים', 'נרות', 'מוזיקה', 'רמקול'],
+            43: ['צלחות', 'כוסות', 'סכום', 'מפיות', 'כלים', 'פותחן']
+        },
+        5: {
+            51: ['כוח', 'משקולות', 'סמיכה', 'סקוואט', 'לאנצ\'', 'בטן', 'פלאנק'],
+            52: ['ריצה', 'הליכה', 'אירובי', 'קפיצה', 'אופניים'],
+            53: ['מתיחות', 'מתיחה', 'גמישות']
+        },
+        6: {
+            61: ['חלבון', 'עוף', 'ביצה', 'טונה', 'בשר', 'דג', 'גבינה', 'יוגורט', 'קוטג', 'שניצל', 'סלמון'],
+            62: ['פחמימה', 'לחם', 'אורז', 'פסטה', 'תפוח אדמה', 'בטטה', 'קינואה', 'תירס', 'לחמנייה', 'צ\'יפס', 'פופקורן'],
+            63: ['ירק', 'פרי', 'סלט', 'עגבניה', 'מלפפון', 'תפוח', 'בננה'],
+            64: ['שומן', 'אבוקדו', 'שמן', 'טחינה', 'אגוזים', 'שקדים'],
+            65: ['רטבים', 'תוספות', 'קטשופ', 'מיונז', 'חרדל', 'סויה']
+        },
+        8: {
+            81: ['כריך', 'פיתה', 'טורטיה', 'חביתה'],
+            82: ['מלפפון', 'עגבניה', 'גזר', 'גמבה', 'פלפל'],
+            83: ['תפוח', 'בננה', 'אגס', 'תות', 'ענבים'],
+            84: ['חטיף', 'במבה', 'ביסלי', 'קרקר', 'אדממה', 'יוגורט']
+        }
+    };
+    
+    // --- UI & RENDER FUNCTIONS ---
+    const createSystemMessage = (text) => `<div class="flex justify-center my-2"><div class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-1 rounded-full">${text}</div></div>`;
+
+    const createActionButton = (text, id) => {
+        return `<div class="flex justify-center my-3">
+                    <button id="${id}" class="bg-purple-500 text-white text-sm font-semibold px-4 py-2 rounded-full shadow-md hover:bg-purple-600 transition">
+                        ${text}
+                    </button>
+                </div>`;
+    }
+
+    const renderMainView = () => {
+        chatArea.innerHTML = createSystemMessage('היום');
+        data.lists.forEach(list => {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'flex justify-start mb-3';
+            messageDiv.innerHTML = `
+                <div class="chat-bubble chat-bubble-bot p-3 rounded-lg shadow-md cursor-pointer hover:bg-gray-100 transition w-full" data-list-id="${list.id}">
+                    <div class="flex items-center">
+                        <div class="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center text-2xl flex-shrink-0 ml-3">${list.emoji}</div>
+                        <div>
+                            <p class="font-bold text-gray-800">${list.name}</p>
+                            <p class="text-sm text-gray-600">${countTotalItems(list)} פריטים</p>
+                        </div>
+                    </div>
+                </div>`;
+            chatArea.appendChild(messageDiv);
+        });
+        updateHeader('ListBot', 'בחר קטגוריה כדי להתחיל', '📝');
+        backBtn.classList.add('hidden'); inputArea.classList.add('hidden'); suggestionsBox.classList.add('hidden');
+        currentView = 'main';
+    };
+
+    const renderListView = (listId) => {
+        const list = data.lists.find(l => l.id === listId);
+        if (!list) return;
+        chatArea.innerHTML = '';
+        currentListId = listId;
+
+        if (listId === 1 && countTotalItems(list) > 2) {
+             chatArea.insertAdjacentHTML('afterbegin', createActionButton('✨ בא לך רעיון למתכון?', 'generate-recipe-btn'));
+        }
+        if (listId === 5 && countTotalItems(list) > 0) {
+            chatArea.insertAdjacentHTML('afterbegin', createActionButton('✨ בנה לי תוכנית אימון', 'generate-workout-btn'));
+        }
+
+        if (countTotalItems(list) === 0 && (listId !== 1 && listId !== 5)) {
+             chatArea.innerHTML += createSystemMessage('הרשימה ריקה, אפשר להתחיל להוסיף פריטים');
+        }
+
+        list.subcategories.forEach(sub => {
+            chatArea.innerHTML += createSystemMessage(`${sub.emoji} ${sub.name}`);
+            sub.items.forEach(item => chatArea.appendChild(createItemElement(item)));
+        });
+
+        updateHeader(list.name, `${countCompletedItems(list)} מתוך ${countTotalItems(list)} הושלמו`, list.emoji);
+        backBtn.classList.remove('hidden'); inputArea.classList.remove('hidden');
+        itemInput.focus(); scrollToBottom(); currentView = 'list';
+    };
+
+    const createItemElement = (item) => {
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'flex justify-end mb-3';
+        const completedBubbleClass = item.done ? 'completed-bubble' : '';
+        const completedTextClass = item.done ? 'completed-text' : '';
+
+        const textParts = item.text.split(/(\(.*\))/);
+        const mainText = textParts[0].trim();
+        const subText = textParts[1] || '';
+        const isMealPlanner = currentListId === 7;
+
+        itemDiv.innerHTML = `
+            <div class="chat-bubble chat-bubble-user p-3 rounded-lg ${completedBubbleClass}" data-item-id="${item.id}">
+                <div class="flex items-center gap-3">
+                    <input type="checkbox" class="custom-checkbox flex-shrink-0" ${item.done ? 'checked' : ''}>
+                    <div class="flex-1 min-w-0 ${completedTextClass}">
+                        <p class="item-main-text font-semibold text-gray-800">${mainText}</p>
+                        ${subText ? `<p class="item-sub-text text-sm text-gray-500">${subText.slice(1, -1)}</p>` : ''}
+                    </div>
+                    <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center text-xl flex-shrink-0">
+                        ${item.emoji || '📝'}
+                    </div>
+                </div>
+                ${isMealPlanner && !item.done ? `
+                <div class="border-t border-green-200 mt-2 pt-2 text-center">
+                    <button class="generate-shopping-list-btn text-xs text-green-700 font-semibold" data-meal-name="${mainText}">
+                        ✨ הכן רשימת קניות
+                    </button>
+                </div>` : ''}
+            </div>`;
+        return itemDiv;
+    };
+    
+    // --- DATA & LOGIC FUNCTIONS ---
+    const findItem = (itemId) => {
+        for (const list of data.lists) for (const sub of list.subcategories) {
+            const item = sub.items.find(i => i.id === itemId);
+            if (item) return { item, sub, list };
+        }
+        return null;
+    }
+
+    const processInput = async (text) => {
+        if (!text.trim()) return;
+        
+        setLoading(true, 'חושב...');
+        try {
+            const isUrl = (str) => {
+                try {
+                    const url = new URL(str);
+                    return url.protocol === "http:" || url.protocol === "https:";
+                } catch (_) {
+                    return false;
+                }
+            };
+            
+            if (isUrl(text.trim())) {
+                await handleUrlInput(text.trim());
+                return;
+            }
+
+            const commandMatch = text.trim().match(/^(החלף|שנה|ערוך)\s+(.+)\s+ב(.+)/i);
+            if(commandMatch) {
+                await handleEditCommand(commandMatch[2].trim(), commandMatch[3].trim());
+                return;
+            }
+    
+            const items = text.split(',').map(item => item.trim()).filter(item => item);
+            if (items.length === 0) return;
+    
+            const list = data.lists.find(l => l.id === currentListId);
+            if (!list) return;
+    
+            if (list.id === 7) { // Meal Planner
+                for (const item of items) {
+                    const emoji = await getEmojiFromLocalMap(item.toLowerCase()) || await findEmojiWithAI(item, list);
+                    openDayPickerModal(item, emoji);
+                }
+                return;
+            }
+
+            if (list.id === 6) { // Nutrition List
+                const aiResults = await getBatchNutritionAiAssistance(items, list);
+                aiResults.forEach(result => {
+                    let targetSub = result.subcategoryId ? list.subcategories.find(s => s.id === result.subcategoryId) : list.subcategories[0];
+                    if (!targetSub) targetSub = list.subcategories[0];
+                    let itemText = result.itemName;
+                    if (result.calories > 0) itemText += ` (כ-${result.calories} קל'/100 גר')`;
+                    const newItem = { id: Date.now(), text: itemText, done: false, emoji: result.emoji };
+                    targetSub.items.push(newItem);
+                    if (!(suggestions[currentListId] || []).some(s => s.startsWith(result.itemName))) {
+                        saveCustomSuggestion(currentListId, itemText);
+                    }
+                });
+            } else { // Regular Lists
+                const aiResults = await getBatchAiAssistance(items, list);
+                aiResults.forEach(result => {
+                    let targetSub = result.subcategoryId ? list.subcategories.find(s => s.id === result.subcategoryId) : list.subcategories[0];
+                    if (!targetSub) targetSub = list.subcategories[0];
+                    const newItem = { id: Date.now(), text: result.itemName, done: false, emoji: result.emoji };
+                    targetSub.items.push(newItem);
+                    if (!(suggestions[currentListId] || []).includes(result.itemName)) {
+                        saveCustomSuggestion(currentListId, result.itemName);
+                    }
+                });
+            }
+            renderListView(currentListId);
+        } catch (error) {
+            console.error("Error processing input:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+    
+    const handleUrlInput = async (url) => {
+        setLoading(true, 'קורא את המתכון...');
+        try {
+            const isYouTube = url.includes("youtube.com") || url.includes("youtu.be");
+            const systemPrompt = isYouTube 
+                ? `You are an expert recipe assistant. Analyze the transcript of the YouTube video at the URL provided by the user, find the recipe, and extract its ingredients. Return ONLY a JSON object with a single key "ingredients" which is an array of strings.`
+                : `You are an expert recipe assistant. Using your search tool, access the content at the URL provided, find the recipe, and extract its ingredients. Return ONLY a JSON object with a single key "ingredients" which is an array of strings.`;
+            
+            const userQuery = `Extract the list of ingredients from this URL: ${url}`;
+            const responseSchema = {type: "OBJECT", properties: {"ingredients": {type: "ARRAY", items: {"type": "STRING"}}}};
+            
+            const aiResponse = await callGeminiAPI(systemPrompt, userQuery, responseSchema, true);
+
+            if (aiResponse && aiResponse.ingredients && Array.isArray(aiResponse.ingredients) && aiResponse.ingredients.length > 0) {
+                setLoading(true, 'מוסיף לרשימת הקניות...');
+                const shoppingList = data.lists.find(l => l.id === 1);
+                const aiResults = await getBatchAiAssistance(aiResponse.ingredients, shoppingList);
+                
+                aiResults.forEach(result => {
+                    let targetSub = result.subcategoryId ? shoppingList.subcategories.find(s => s.id === result.subcategoryId) : shoppingList.subcategories[0];
+                    if (!targetSub) targetSub = shoppingList.subcategories[0];
+                    if (!targetSub.items.some(i => i.text === result.itemName)) {
+                        const newItem = { id: Date.now(), text: result.itemName, done: false, emoji: result.emoji };
+                        targetSub.items.push(newItem);
+                    }
+                });
+
+                showListView(1);
+                const feedback = createSystemMessage(`${aiResponse.ingredients.length} מצרכים נוספו.`);
+                chatArea.insertAdjacentHTML('beforeend', feedback);
+                scrollToBottom();
+            } else {
+                 const feedback = createSystemMessage(`לא הצלחתי למצוא מצרכים בקישור.`);
+                 chatArea.insertAdjacentHTML('beforeend', feedback);
+                 scrollToBottom();
+            }
+        } catch (error) {
+            console.error("Error handling URL:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleEditCommand = async (oldText, newText) => {
+        const list = data.lists.find(l => l.id === currentListId);
+        if (!list) return;
+    
+        let itemsToEdit = [];
+        for (const sub of list.subcategories) {
+            const foundItems = sub.items.filter(i => i.text.trim().toLowerCase().includes(oldText.toLowerCase()));
+            if(foundItems.length > 0) itemsToEdit.push(...foundItems);
+        }
+    
+        if(itemsToEdit.length === 1) {
+            await updateItem(itemsToEdit[0].id, newText);
+        } else if (itemsToEdit.length > 1) {
+            const feedback = createSystemMessage(`מצאתי מספר פריטים תחת "${oldText}". אנא דייק/י.`);
+            chatArea.insertAdjacentHTML('beforeend', feedback);
+            scrollToBottom();
+        } else {
+            const feedback = createSystemMessage(`לא מצאתי את הפריט "${oldText}" לעריכה.`);
+            chatArea.insertAdjacentHTML('beforeend', feedback);
+            scrollToBottom();
+        }
+    };
+    
+    const addMealToDay = (subcategoryId, text, emoji) => {
+        const list = data.lists.find(l => l.id === 7);
+        const targetSub = list.subcategories.find(s => s.id === subcategoryId);
+        if (targetSub) {
+            const newItem = { id: Date.now(), text: text, done: false, emoji: emoji };
+            targetSub.items.push(newItem);
+            renderListView(7);
+        }
+    };
+
+    const getBatchAiAssistance = async (items, list) => {
+        let results = [];
+        const itemsForAI = [];
+        for (const item of items) {
+            const lowerText = item.toLowerCase();
+            const subcategoryId = getSubcategoryIdFromLocalMap(lowerText, list.id);
+            const emoji = getEmojiFromLocalMap(lowerText);
+            if(subcategoryId && emoji) results.push({ itemName: item, subcategoryId, emoji });
+            else itemsForAI.push(item);
+        }
+        if (itemsForAI.length > 0) {
+            try {
+                const subcategoryNames = list.subcategories.map(s => s.name);
+                const systemPrompt = `You are an expert list organizer. For each item in the provided array, provide its correct subcategory and the single most appropriate emoji.`;
+                const userQuery = `For the items in this array: ${JSON.stringify(itemsForAI)}, determine the best subcategory for each from this list: [${subcategoryNames.join(', ')}] and the single best emoji for each.`;
+                const responseSchema = { type: "ARRAY", items: { type: "OBJECT", properties: { "itemName": { "type": "STRING" }, "categoryName": { "type": "STRING" }, "emoji": { "type": "STRING" }}}};
+                const aiResponseArray = await callGeminiAPI(systemPrompt, userQuery, responseSchema);
+                if (aiResponseArray && Array.isArray(aiResponseArray)) {
+                    aiResponseArray.forEach(res => {
+                        const matchedSub = list.subcategories.find(s => s.name === res.categoryName);
+                        const subcategoryId = matchedSub ? matchedSub.id : list.subcategories[0].id;
+                        const emoji = (res.emoji && /\p{Emoji}/u.test(res.emoji)) ? res.emoji.match(/\p{Emoji}/u)[0] : list.emoji;
+                        results.push({ itemName: res.itemName, subcategoryId, emoji });
+                    });
+                } else {
+                    for(const item of itemsForAI) results.push({ itemName: item, subcategoryId: list.subcategories[0].id, emoji: list.emoji });
+                }
+            } catch (error) { console.error("Error in batch AI assistance:", error); }
+        }
+        return results;
+    };
+    
+    const getBatchNutritionAiAssistance = async (items, list) => {
+        let results = [];
+        const subcategoryNames = list.subcategories.map(s => s.name);
+        try {
+            const systemPrompt = `You are an expert nutritionist. For each food item, provide its food group, a relevant emoji, and estimated calories per 100g.`;
+            const userQuery = `For each item in this array: ${JSON.stringify(items)}, determine the best food group from this list: [${subcategoryNames.join(', ')}], the single best emoji, and its estimated calories per 100g. If you cannot find calories, return 0.`;
+            const responseSchema = { type: "ARRAY", items: { type: "OBJECT", properties: { "itemName": { "type": "STRING" }, "categoryName": { "type": "STRING" }, "emoji": { "type": "STRING" }, "calories": {"type": "NUMBER"} }}};
+            const aiResponseArray = await callGeminiAPI(systemPrompt, userQuery, responseSchema);
+            if (aiResponseArray && Array.isArray(aiResponseArray)) {
+                aiResponseArray.forEach(res => {
+                    const matchedSub = list.subcategories.find(s => s.name === res.categoryName);
+                    const subcategoryId = matchedSub ? matchedSub.id : list.subcategories[0].id;
+                    const emoji = (res.emoji && /\p{Emoji}/u.test(res.emoji)) ? res.emoji.match(/\p{Emoji}/u)[0] : list.emoji;
+                    results.push({ itemName: res.itemName, subcategoryId, emoji, calories: res.calories || 0 });
+                });
+            } else {
+                 for(const item of items) results.push({ itemName: item, subcategoryId: list.subcategories[0].id, emoji: list.emoji, calories: 0 });
+            }
+        } catch (error) { console.error("Error in batch nutrition AI assistance:", error); }
+        return results;
+    };
+
+    const findEmojiWithAI = async (text, list) => {
+        try {
+            const systemPrompt = `You are an emoji expert. Your task is to find the single most relevant emoji for a given item.`;
+            const userQuery = `What is the best single emoji for the item "${text}"? Return only the emoji character, with no additional text.`;
+            const aiEmoji = await callGeminiAPI(systemPrompt, userQuery);
+            if (aiEmoji && /\p{Emoji}/u.test(aiEmoji)) { return aiEmoji.match(/\p{Emoji}/u)[0]; }
+        } catch (error) { console.error("Error in AI emoji selection:", error); }
+        return list.emoji;
+    };
+
+    async function callGeminiAPI(systemPrompt, userQuery, responseSchema = null, useGrounding = false) {
+        const apiKey = ""; 
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+        const payload = { contents: [{ parts: [{ text: userQuery }] }], systemInstruction: { parts: [{ text: systemPrompt }] },};
+        if (responseSchema) { payload.generationConfig = { responseMimeType: "application/json", responseSchema: responseSchema }; }
+        if (useGrounding) { payload.tools = [{ "google_search": {} }]; }
+        const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!response.ok) { console.error("API call failed:", response.status, await response.text()); return null; }
+        const result = await response.json();
+        const responseText = result.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (responseSchema && responseText) {
+            try { return JSON.parse(responseText); } catch (e) { console.error("Failed to parse JSON from AI response", e); return null; }
+        }
+        return responseText;
+    }
+
+    const deleteItem = (itemId) => {
+        const result = findItem(itemId);
+        if (result) { result.sub.items = result.sub.items.filter(i => i.id !== itemId); renderListView(currentListId); }
+    };
+    
+    const updateItem = async (itemId, newText) => {
+        if (!newText.trim()) return;
+        const result = findItem(itemId);
+        if (!result) return;
+        const oldText = result.item.text.trim();
+        if (oldText === newText.trim()) return;
+    
+        setLoading(true, 'מעדכן...');
+        try {
+            let newSubcategoryId, newEmoji, finalText = newText.trim();
+    
+            if(result.list.id === 7) {
+                newSubcategoryId = result.sub.id;
+                newEmoji = await getEmojiFromLocalMap(newText.toLowerCase()) || await findEmojiWithAI(newText, result.list);
+            } else if (result.list.id === 6) {
+                 const aiResult = await getBatchNutritionAiAssistance([newText.trim()], result.list).then(res => res[0]);
+                 newSubcategoryId = aiResult.subcategoryId;
+                 newEmoji = aiResult.emoji;
+                 if (aiResult.calories > 0) {
+                     finalText += ` (כ-${aiResult.calories} קל'/100 גר')`;
+                 }
+            }
+            else {
+                const aiResult = await getBatchAiAssistance([newText.trim()], result.list).then(res => res[0]);
+                newSubcategoryId = aiResult.subcategoryId;
+                newEmoji = aiResult.emoji;
+            }
+    
+            result.item.text = finalText;
+            result.item.emoji = newEmoji;
+            
+            if (result.sub.id !== newSubcategoryId) {
+                result.sub.items = result.sub.items.filter(i => i.id !== itemId);
+                const newSub = result.list.subcategories.find(s => s.id === newSubcategoryId);
+                if (newSub) newSub.items.push(result.item);
+                else result.sub.items.push(result.item);
+            }
+        } catch (error) {
+            console.error("Error updating item:", error);
+            result.item.text = oldText;
+        } finally {
+            setLoading(false);
+            renderListView(currentListId);
+        }
+    };
+
+    const toggleItemDone = (itemId) => {
+        const result = findItem(itemId);
+        if (result) { result.item.done = !result.item.done; renderListView(currentListId); }
+    };
+    
+    const getSubcategoryIdFromLocalMap = (lowerText, listId) => {
+        const keywordsMap = subcategoryMap[listId];
+        if (keywordsMap) {
+            for (const [id, keywords] of Object.entries(keywordsMap)) {
+                if (keywords.some(keyword => lowerText.includes(keyword))) { return parseInt(id, 10); }
+            }
+        }
+        return null;
+    }
+
+    const getEmojiFromLocalMap = (lowerText) => {
+        const emojiMap = [
+            ['☕', ['קפה', 'נס']], ['🥚', ['ביצים', 'ביצה']], ['🍅', ['עגבניה', 'רסק']], ['🥒', ['מלפפון']], ['🧅', ['בצל']], ['🥕', ['גזר']],
+            ['🍎', ['תפוח']], ['🍌', ['בננה']], ['🍓', ['תות']], ['🍇', ['ענבים']], ['🍉', ['אבטיח']], ['🍋', ['לימון']],
+            ['🍝', ['פסטה']], ['🍚', ['אורז']], ['🐟', ['דג', 'טונה', 'סלמון']],
+            ['🥤', ['שתיה', 'קולה', 'מיץ', 'כוס']], ['🍷', ['יין']], ['🍺', ['בירה']], ['🎂', ['עוגה']],
+            ['🧻', ['נייר טואלט', 'מגבונים']], ['✨', ['תנור', 'חלונות', 'מקרר']],
+            ['🧥', ['מעיל', 'ג\'קט']], ['🧢', ['כובע']], ['🕶️', ['משקפי שמש']], ['🎧', ['אוזניות']], ['📷', ['מצלמה']],
+            ['🌽', ['תירס']], ['🍽️', ['צלחות', 'סכום', 'כלים']], ['🎈', ['בלונים']], ['🎁', ['מתנה']],
+            ['🤸‍♀️', ['התעמלות', 'גמישות']], ['🚲', ['אופניים']], ['🛏️', ['מצעים', 'מיטה']],
+            ['💳', ['אשראי', 'כרטיס']], ['💵', ['כסף', 'מזומן']], ['🔑', ['מפתחות']], ['💊', ['תרופות']], ['📖', ['ספר']],
+            ['☂️', ['מטריה']], ['🩹', ['עזרה ראשונה', 'פלסטר']], ['🔊', ['רמקול']],
+            ['🥛', ['חלב', 'גבינה', 'יוגורט', 'קוטג', 'שמנת']], ['🥦', ['ברוקולי', 'חסה', 'כרוב', 'ירק']],
+            ['🍞', ['לחם', 'פיתה', 'לחמנייה', 'בגט']], ['🍗', ['עוף', 'בשר', 'שניצל', 'קציצה']],
+            ['🧼', ['סבון', 'שמפו', 'משחת שיניים', 'מברשת']], ['🧹', ['לשטוף', 'לנקות', 'אבק', 'זבל', 'לטאטא', 'לשאוב']],
+            ['👕', ['חולצה', 'חולצות', 'מכנסיים', 'מכנס', 'שמלה', 'גרביים', 'בגד']],
+            ['🏃‍♀️', ['ריצה', 'הליכה', 'אירובי']], ['🏋️', ['כוח', 'משקולות', 'סמיכה', 'סקוואט']],
+        ];
+        for (const [emoji, keywords] of emojiMap) {
+            if (keywords.some(keyword => lowerText.includes(keyword))) { return emoji; }
+        }
+        return null;
+    };
+    
+    // --- LOCAL STORAGE & UTILITY ---
+    const loadCustomSuggestions = () => {
+        const stored = localStorage.getItem('customSuggestions_v1');
+        if (stored) customSuggestions = JSON.parse(stored);
+    };
+
+    const saveCustomSuggestion = (listId, itemText) => {
+        if (!customSuggestions[listId]) customSuggestions[listId] = [];
+        if (!customSuggestions[listId].includes(itemText)) {
+            customSuggestions[listId].unshift(itemText);
+            if (customSuggestions[listId].length > 20) customSuggestions[listId].pop();
+            localStorage.setItem('customSuggestions_v1', JSON.stringify(customSuggestions));
+        }
+    };
+    
+    const updateHeader = (title, subtitle, emoji) => { headerTitle.textContent = title; headerSubtitle.textContent = subtitle; headerIconContainer.textContent = emoji || ''; };
+    const scrollToBottom = () => { chatArea.scrollTop = chatArea.scrollHeight; };
+    const showListView = (listId) => { renderListView(listId); };
+    const countTotalItems = (list) => list.subcategories.reduce((acc, sub) => acc + sub.items.length, 0);
+    const countCompletedItems = (list) => list.subcategories.reduce((acc, sub) => acc + sub.items.filter(i => i.done).length, 0);
+    const setLoading = (isLoading, message = '') => {
+        if (isLoading) {
+            itemInput.disabled = true; submitButton.disabled = true; loadingIndicator.textContent = message;
+        } else {
+            itemInput.disabled = false; submitButton.disabled = false; loadingIndicator.textContent = '';
+        }
+    };
+    
+    // --- EVENT LISTENERS ---
+    chatArea.addEventListener('click', (e) => {
+        if (currentView === 'main') {
+            const listCard = e.target.closest('.chat-bubble-bot');
+            if (listCard) {
+                const listId = parseInt(listCard.dataset.listId, 10); showListView(listId);
+            }
+        }
+        const shoppingListBtn = e.target.closest('.generate-shopping-list-btn');
+        if (shoppingListBtn) {
+            const mealName = shoppingListBtn.dataset.mealName;
+            generateShoppingList(mealName);
+        }
+
+        if (e.target.id === 'generate-recipe-btn') {
+            generateRecipe();
+        }
+        if (e.target.id === 'generate-workout-btn') {
+            openWorkoutOptionsModal();
+        }
+    });
+
+    const generateShoppingList = async (mealName) => {
+        setLoading(true, 'מכין רשימת קניות...');
+        try {
+            const systemPrompt = `You are a helpful cooking assistant. Your task is to provide a simple list of ingredients for a given meal.`;
+            const userQuery = `What are the basic ingredients needed to make "${mealName}"?`;
+            const responseSchema = {
+                type: "OBJECT",
+                properties: { "ingredients": { type: "ARRAY", items: { "type": "STRING" }}}
+            };
+            const aiResponse = await callGeminiAPI(systemPrompt, userQuery, responseSchema);
+            if (aiResponse && aiResponse.ingredients && Array.isArray(aiResponse.ingredients)) {
+                setLoading(true, 'מתרגם לעברית...');
+                const translationSystemPrompt = `You are an expert translator. Translate the given JSON array of cooking ingredients from English to Hebrew. Return only a JSON object with a single key "ingredients" which is an array of the translated strings.`;
+                const translationUserQuery = `Translate the following ingredients to Hebrew: ${JSON.stringify(aiResponse.ingredients)}`;
+                const translationSchema = { type: "OBJECT", properties: { "ingredients": { type: "ARRAY", items: { "type": "STRING" }}}};
+                const translatedResponse = await callGeminiAPI(translationSystemPrompt, translationUserQuery, translationSchema);
+                const hebrewIngredients = translatedResponse && translatedResponse.ingredients ? translatedResponse.ingredients : aiResponse.ingredients;
+
+                setLoading(true, 'מוסיף לרשימה...');
+                const shoppingList = data.lists.find(l => l.id === 1);
+                const aiResults = await getBatchAiAssistance(hebrewIngredients, shoppingList);
+                aiResults.forEach(result => {
+                    let targetSub = result.subcategoryId ? shoppingList.subcategories.find(s => s.id === result.subcategoryId) : shoppingList.subcategories[0];
+                    if (!targetSub) targetSub = shoppingList.subcategories[0];
+                    const alreadyExists = targetSub.items.some(i => i.text === result.itemName);
+                    if (!alreadyExists) {
+                        const newItem = { id: Date.now(), text: result.itemName, done: false, emoji: result.emoji };
+                        targetSub.items.push(newItem);
+                    }
+                });
+                const feedback = createSystemMessage(`${hebrewIngredients.length} מצרכים נוספו לרשימת הקניות.`);
+                chatArea.insertAdjacentHTML('beforeend', feedback);
+                scrollToBottom();
+            } else {
+                 const feedback = createSystemMessage(`לא הצלחתי ליצור רשימת קניות.`);
+                 chatArea.insertAdjacentHTML('beforeend', feedback);
+                 scrollToBottom();
+            }
+        } catch (error) {
+            console.error("Error generating shopping list:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+    
+    const generateRecipe = async () => {
+        const shoppingList = data.lists.find(l => l.id === 1);
+        const ingredients = shoppingList.subcategories.flatMap(s => s.items.map(i => i.text.split('(')[0].trim()));
+        if (ingredients.length === 0) return;
+
+        setLoading(true, 'מחפש מתכון...');
+        try {
+            const systemPrompt = `You are a creative chef. Your goal is to suggest a simple, clear, and delicious recipe based on a list of ingredients.`;
+            const userQuery = `Based on the following ingredients I have: [${ingredients.join(', ')}], suggest a simple recipe. Please provide a creative name for the dish, a short appealing description, and then list the ingredients (including any extra common pantry items needed, like oil, salt, pepper) and the step-by-step instructions. Format the response in Hebrew with clear headings for each section.`;
+            const recipeText = await callGeminiAPI(systemPrompt, userQuery);
+
+            if (recipeText) {
+                openRecipeModal(recipeText);
+            } else {
+                const feedback = createSystemMessage(`לא הצלחתי למצוא מתכון. נסה להוסיף עוד מצרכים.`);
+                chatArea.insertAdjacentHTML('beforeend', feedback);
+            }
+        } catch (error) {
+            console.error("Error generating recipe:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const openWorkoutOptionsModal = () => {
+        workoutOptionsModalContainer.innerHTML = `
+            <div class="bg-white rounded-lg shadow-xl p-6 w-80 text-center">
+                <h3 class="text-lg font-bold mb-4">התאם את תוכנית האימון</h3>
+                <div class="space-y-4 text-right">
+                    <div>
+                        <label for="workout-goal" class="block text-sm font-medium text-gray-700">מטרה:</label>
+                        <select id="workout-goal" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm rounded-md">
+                            <option>כוח</option>
+                            <option>אירובי</option>
+                            <option>כללי</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="workout-duration" class="block text-sm font-medium text-gray-700">משך (דקות):</label>
+                        <select id="workout-duration" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm rounded-md">
+                            <option>20</option>
+                            <option>40</option>
+                            <option>60</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-center space-x-4 space-x-reverse">
+                    <button id="cancel-workout-options" class="bg-gray-300 text-black px-4 py-2 rounded-lg hover:bg-gray-400 transition">ביטול</button>
+                    <button id="generate-workout-plan-btn" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition">✨ בנה תוכנית</button>
+                </div>
+            </div>`;
+        
+        workoutOptionsModalContainer.classList.remove('hidden');
+        document.getElementById('generate-workout-plan-btn').onclick = () => {
+            const goal = document.getElementById('workout-goal').value;
+            const duration = document.getElementById('workout-duration').value;
+            closeModal(workoutOptionsModalContainer);
+            generateWorkoutPlan(goal, duration);
+        };
+        document.getElementById('cancel-workout-options').onclick = () => closeModal(workoutOptionsModalContainer);
+    };
+
+    const generateWorkoutPlan = async (goal, duration) => {
+        const workoutList = data.lists.find(l => l.id === 5);
+        const exercises = workoutList.subcategories.flatMap(s => s.items.map(i => i.text.split('(')[0].trim()));
+        if (exercises.length === 0) return;
+
+        setLoading(true, 'בונה תוכנית אימון...');
+        try {
+            const systemPrompt = `You are an expert personal trainer. Your goal is to create a structured and effective workout plan based on a list of exercises and user preferences.`;
+            const userQuery = `Create a ${duration}-minute workout plan with the goal of ${goal}, using the following exercises: [${exercises.join(', ')}]. The plan must be structured in Hebrew with three sections: "חימום" (Warm-up), "אימון מרכזי" (Main Workout), and "שחרור ומתיחות" (Cool-down and Stretches). For the main workout, specify the number of sets and reps for each exercise.`;
+            const workoutPlanText = await callGeminiAPI(systemPrompt, userQuery);
+
+            if (workoutPlanText) {
+                openWorkoutPlanModal(workoutPlanText);
+            } else {
+                const feedback = createSystemMessage(`לא הצלחתי לבנות תוכנית אימון.`);
+                chatArea.insertAdjacentHTML('beforeend', feedback);
+            }
+        } catch (error) {
+            console.error("Error generating workout plan:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+
+    chatArea.addEventListener('change', (e) => {
+        if (e.target.matches('input[type="checkbox"]')) {
+            const bubble = e.target.closest('.chat-bubble-user');
+            if (bubble) { const itemId = parseInt(bubble.dataset.itemId, 10); toggleItemDone(itemId); }
+        }
+    });
+
+    chatArea.addEventListener('touchstart', handlePressStart, { passive: true });
+    chatArea.addEventListener('touchend', handlePressEnd);
+    chatArea.addEventListener('touchcancel', handlePressEnd);
+    chatArea.addEventListener('touchmove', handlePressEnd);
+    chatArea.addEventListener('mousedown', handlePressStart);
+    chatArea.addEventListener('mouseup', handlePressEnd);
+    chatArea.addEventListener('mouseleave', handlePressEnd);
+    chatArea.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    function handlePressStart(e) {
+        const bubble = e.target.closest('.chat-bubble-user');
+        if (bubble) {
+            const itemId = parseInt(bubble.dataset.itemId, 10);
+            clearTimeout(longPressTimer);
+            longPressTimer = setTimeout(() => { selectedItemId = itemId; openDeleteConfirmationModal(); }, LONG_PRESS_DURATION);
+        }
+    }
+    function handlePressEnd() { clearTimeout(longPressTimer); }
+    
+    backBtn.addEventListener('click', renderMainView);
+    addItemForm.addEventListener('submit', (e) => { e.preventDefault(); processInput(itemInput.value); itemInput.value = ''; suggestionsBox.classList.add('hidden'); });
+
+    itemInput.addEventListener('input', () => {
+        const text = itemInput.value.trim(); 
+        const defaultSugs = suggestions[currentListId] || [];
+        const customSugs = customSuggestions[currentListId] || [];
+        const allSuggestions = [...new Set([...customSugs, ...defaultSugs])];
+
+        if (text.length > 0 && !text.includes(',')) {
+            const filtered = allSuggestions.filter(s => s.toLowerCase().includes(text.toLowerCase()));
+            if (filtered.length > 0) {
+                suggestionsBox.innerHTML = '';
+                filtered.forEach(s => {
+                    const div = document.createElement('div');
+                    div.className = 'p-2 cursor-pointer hover:bg-gray-100'; div.textContent = s;
+                    div.onclick = () => { processInput(s); itemInput.value = ''; suggestionsBox.classList.add('hidden'); };
+                    suggestionsBox.appendChild(div);
+                });
+                suggestionsBox.classList.remove('hidden');
+            } else { suggestionsBox.classList.add('hidden'); }
+        } else { suggestionsBox.classList.add('hidden'); }
+    });
+
+    // --- MODAL FUNCTIONS ---
+    const openDeleteConfirmationModal = () => {
+        const { item } = findItem(selectedItemId);
+        if (!item) return;
+
+        deleteConfirmationModalContainer.innerHTML = `
+            <div class="bg-white rounded-lg shadow-xl p-4 w-72 text-center">
+                <h3 class="text-lg font-bold mb-4">האם למחוק את הפריט?</h3>
+                <p class="mb-4 text-gray-600">"${item.text}"</p>
+                <div class="flex justify-center space-x-4 space-x-reverse">
+                    <button id="cancel-delete-btn" class="bg-gray-300 text-black px-4 py-2 rounded-lg hover:bg-gray-400 transition">ביטול</button>
+                    <button id="confirm-delete-btn" class="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition">מחק</button>
+                </div>
+            </div>`;
+        
+        deleteConfirmationModalContainer.classList.remove('hidden');
+        deleteConfirmationModalContainer.classList.add('modal-enter-active');
+        
+        document.getElementById('confirm-delete-btn').onclick = () => { 
+            deleteItem(selectedItemId); 
+            closeModal(deleteConfirmationModalContainer);
+        };
+        document.getElementById('cancel-delete-btn').onclick = () => closeModal(deleteConfirmationModalContainer);
+    };
+
+    const openDayPickerModal = (text, emoji) => {
+        const mealPlanner = data.lists.find(l => l.id === 7);
+        let buttonsHTML = mealPlanner.subcategories.map(day => 
+            `<button data-day-id="${day.id}" class="w-full text-right p-3 rounded-lg hover:bg-gray-100 transition flex items-center">
+                <span class="text-2xl ml-3">${day.emoji}</span>
+                <span>${day.name}</span>
+            </button>`
+        ).join('');
+
+        dayPickerModalContainer.innerHTML = `
+            <div class="bg-white rounded-lg shadow-xl p-4 w-72">
+                <h3 class="text-lg font-bold mb-4 text-center">לאיזה יום לשייך את הארוחה?</h3>
+                <div class="space-y-1">${buttonsHTML}</div>
+                <button id="cancel-day-picker" class="w-full bg-gray-300 text-black px-4 py-2 rounded-lg hover:bg-gray-400 transition mt-4">ביטול</button>
+            </div>`;
+        
+        dayPickerModalContainer.classList.remove('hidden');
+        dayPickerModalContainer.classList.add('modal-enter-active');
+        
+        dayPickerModalContainer.querySelectorAll('button[data-day-id]').forEach(button => {
+            button.onclick = () => {
+                const dayId = parseInt(button.dataset.dayId, 10);
+                addMealToDay(dayId, text, emoji);
+                closeModal(dayPickerModalContainer);
+            };
+        });
+        document.getElementById('cancel-day-picker').onclick = () => closeModal(dayPickerModalContainer);
+    };
+
+    const openRecipeModal = (recipeText) => {
+        const formattedText = recipeText.replace(/\n/g, '<br/>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        recipeModalContainer.innerHTML = `
+            <div class="bg-white rounded-lg shadow-xl p-6 max-w-md w-full max-h-[80vh] overflow-y-auto">
+                <h3 class="text-xl font-bold mb-4 text-center">✨ רעיון למתכון</h3>
+                <div class="text-right space-y-4">${formattedText}</div>
+                <button id="close-recipe-modal" class="w-full bg-gray-300 text-black px-4 py-2 rounded-lg hover:bg-gray-400 transition mt-6">סגור</button>
+            </div>`;
+        recipeModalContainer.classList.remove('hidden');
+        document.getElementById('close-recipe-modal').onclick = () => closeModal(recipeModalContainer);
+    };
+
+    const openWorkoutPlanModal = (planText) => {
+        const formattedText = planText.replace(/\n/g, '<br/>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        workoutPlanModalContainer.innerHTML = `
+             <div class="bg-white rounded-lg shadow-xl p-6 max-w-md w-full max-h-[80vh] overflow-y-auto">
+                <h3 class="text-xl font-bold mb-4 text-center">✨ תוכנית האימון שלך</h3>
+                <div class="text-right space-y-4">${formattedText}</div>
+                <button id="close-workout-plan-modal" class="w-full bg-gray-300 text-black px-4 py-2 rounded-lg hover:bg-gray-400 transition mt-6">סגור</button>
+            </div>`;
+        workoutPlanModalContainer.classList.remove('hidden');
+        document.getElementById('close-workout-plan-modal').onclick = () => closeModal(workoutPlanModalContainer);
+    };
+    
+    const closeModal = (modal) => {
+        modal.classList.add('modal-leave-active');
+        modal.classList.remove('modal-enter-active');
+        setTimeout(() => {
+            modal.classList.add('hidden');
+            modal.classList.remove('modal-leave-active');
+            modal.innerHTML = '';
+            selectedItemId = null;
+        }, 200);
+    };
+
+    // Initial Load
+    loadCustomSuggestions();
+    renderMainView();
+});
+</script>
+
+</body>
+</html>
+
